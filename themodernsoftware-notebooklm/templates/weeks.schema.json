@@ -1,27 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TheModernSoftware Week State",
+  "title": "TheModernSoftware Week State (Week-Scoped NotebookLM)",
   "type": "object",
   "required": ["course_id", "weeks"],
   "properties": {
-    "course_id": {"type": "string"},
+    "course_id": { "type": "string" },
     "weeks": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "week_id",
-          "title",
-          "source_urls",
-          "assets",
-          "status"
-        ],
+        "required": ["week_id", "title", "assets", "status"],
         "properties": {
-          "week_id": {"type": "string"},
-          "title": {"type": "string"},
+          "week_id": { "type": "string" },
+          "title": { "type": "string" },
+          "topics": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
           "source_urls": {
             "type": "array",
-            "items": {"type": "string"}
+            "items": { "type": "string" }
           },
           "assets": {
             "type": "array",
@@ -29,25 +27,61 @@
               "type": "object",
               "required": ["type", "url"],
               "properties": {
+                "section": {
+                  "type": "string",
+                  "enum": ["slides", "reading", "assignment", "other"]
+                },
                 "type": {
                   "type": "string",
-                  "enum": ["syllabus", "ppt", "reference"]
+                  "enum": [
+                    "syllabus",
+                    "slides",
+                    "reading",
+                    "assignment",
+                    "repo",
+                    "video",
+                    "paper",
+                    "blog",
+                    "tool",
+                    "other"
+                  ]
                 },
-                "url": {"type": "string"},
-                "local_path": {"type": "string"},
-                "hash": {"type": "string"}
+                "url": { "type": "string" },
+                "text": { "type": "string" },
+                "provenance": {
+                  "type": "string",
+                  "enum": ["course-page", "external-search", "manual"]
+                },
+
+                "ingest_method": {
+                  "type": "string",
+                  "enum": ["url", "file", "youtube"]
+                },
+                "ingest_status": {
+                  "type": "string",
+                  "enum": ["pending", "ready", "failed", "blocked"]
+                },
+                "ingest_attempts": { "type": "integer", "minimum": 0 },
+                "source_id": { "type": "string" },
+                "last_error": { "type": "string" },
+
+                "requires_login": { "type": "boolean" },
+                "blocked_reason": { "type": "string" },
+
+                "download_url": { "type": "string" },
+                "local_path": { "type": "string" },
+                "sha256": { "type": "string" },
+                "detected_mime": { "type": "string" },
+                "verified": { "type": "boolean" }
               }
             }
           },
-          "notebook_id": {"type": "string"},
-          "source_ids": {
-            "type": "array",
-            "items": {"type": "string"}
-          },
-          "lesson_plan_path": {"type": "string"},
-          "lecture_notes_path": {"type": "string"},
-          "video_artifact_id": {"type": "string"},
-          "video_local_path": {"type": "string"},
+
+          "lesson_plan_path": { "type": "string" },
+          "lecture_notes_path": { "type": "string" },
+          "video_script_path": { "type": "string" },
+          "video_artifact_id": { "type": "string" },
+          "video_local_path": { "type": "string" },
           "status": {
             "type": "string",
             "enum": [
@@ -59,8 +93,8 @@
               "failed"
             ]
           },
-          "error": {"type": "string"},
-          "last_attempt_at": {"type": "string"}
+          "error": { "type": "string" },
+          "last_attempt_at": { "type": "string" }
         }
       }
     }

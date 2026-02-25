@@ -17,6 +17,7 @@ mkdir -p "${RUNTIME_DIR}/prompts"
 cp "${TEMPLATE_DIR}/course.yaml" "${RUNTIME_DIR}/course.yaml"
 cp "${TEMPLATE_DIR}/weeks.json" "${RUNTIME_DIR}/weeks.json"
 cp "${TEMPLATE_DIR}/weeks.schema.json" "${RUNTIME_DIR}/weeks.schema.json"
+cp "${TEMPLATE_DIR}/week-notebooks.json" "${RUNTIME_DIR}/week-notebooks.json"
 cp "${TEMPLATE_DIR}/prompts/"*.prompt.md "${RUNTIME_DIR}/prompts/"
 
 cat <<MSG
@@ -24,5 +25,6 @@ Initialized runtime workspace:
   ${RUNTIME_DIR}/course.yaml
   ${RUNTIME_DIR}/weeks.json
   ${RUNTIME_DIR}/weeks.schema.json
+  ${RUNTIME_DIR}/week-notebooks.json
   ${RUNTIME_DIR}/prompts/*.prompt.md
 MSG

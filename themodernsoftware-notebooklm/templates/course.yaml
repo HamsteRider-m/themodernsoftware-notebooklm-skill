@@ -6,3 +6,31 @@ languages:
   - en
 notebook_id: ""
 completion_gate: sources+lesson_plan+lecture_notes+video_done
+
+# New defaults (week-scoped pipeline)
+notebook_mode: per_week
+week_notebooks_path: runtime/week-notebooks.json
+
+outputs:
+  video:
+    # script|artifact|both
+    mode: script
+    artifact_style: classic
+    artifact_format: explainer
+    artifact_language: zh-Hans
+
+verification:
+  strict: true
+
+ingest:
+  strategy: direct_then_fallback_upload
+
+retry:
+  max_attempts: 3
+  backoff_seconds:
+    - 5
+    - 15
+    - 45
+
+enrichment:
+  external_search: false
