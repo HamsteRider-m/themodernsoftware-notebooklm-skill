@@ -64,6 +64,17 @@ def extract_id(payload: Any, keys: tuple[str, ...]) -> Optional[str]:
     return None
 
 
+def _extract_source_id(payload: Any) -> Optional[str]:
+    # notebooklm source add --json often returns {"source": {"id": "...", ...}}
+    if isinstance(payload, dict):
+        src = payload.get("source")
+        if isinstance(src, dict):
+            sid = src.get("id")
+            if isinstance(sid, str) and sid.strip():
+                return sid.strip()
+    return extract_id(payload, ("source_id", "id", "uuid"))
+
+
 def notebooklm_json(cmd: list[str]) -> Any:
     p = run(cmd)
     if p.returncode != 0:
@@ -117,6 +128,42 @@ def load_config(course_yaml: Path, downloads_dir: Optional[Path], max_attempts: 
     )
 
 
+_NOTEBOOK_TITLE_TO_ID: Optional[dict[str, str]] = None
+
+
+def _list_notebooks_title_map() -> dict[str, str]:
+    global _NOTEBOOK_TITLE_TO_ID
+    if _NOTEBOOK_TITLE_TO_ID is not None:
+        return _NOTEBOOK_TITLE_TO_ID
+    payload = notebooklm_json(["notebooklm", "list", "--json"])
+    items: list[Any] = []
+    if isinstance(payload, dict) and isinstance(payload.get("notebooks"), list):
+        items = payload["notebooks"]
+    elif isinstance(payload, list):
+        items = payload
+    out: dict[str, str] = {}
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = it.get("title")
+        nid = extract_id(it, ("id", "notebook_id", "uuid"))
+        if isinstance(title, str) and title.strip() and nid:
+            out[title.strip()] = nid
+    _NOTEBOOK_TITLE_TO_ID = out
+    return out
+
+
+def _extract_notebook_id(created: Any) -> Optional[str]:
+    # notebooklm create --json typically returns {"notebook": {"id": "...", "title": "..."}}
+    if isinstance(created, dict):
+        nb = created.get("notebook")
+        if isinstance(nb, dict):
+            nid = nb.get("id")
+            if isinstance(nid, str) and nid.strip():
+                return nid.strip()
+    return extract_id(created, ("notebook_id", "id", "uuid"))
+
+
 def ensure_week_notebook(week_id: str, title: str, week_notebooks: dict, *, dry_run: bool) -> str:
     weeks_map = week_notebooks.setdefault("weeks", {})
     nb_id = weeks_map.get(week_id)
@@ -128,12 +175,30 @@ def ensure_week_notebook(week_id: str, title: str, week_notebooks: dict, *, dry_
         return fake
 
     nb_title = f"TheModernSoftware - {week_id.upper()} - {title}"
-    created = notebooklm_json(["notebooklm", "create", nb_title, "--json"])
-    nb_id2 = extract_id(created, ("notebook_id", "id", "uuid"))
-    if not nb_id2:
-        raise RuntimeError(f"Could not determine notebook id from create response: {created}")
-    weeks_map[week_id] = nb_id2
-    return nb_id2
+
+    # Avoid duplicates: if a notebook with the target title already exists, reuse it.
+    existing = _list_notebooks_title_map().get(nb_title)
+    if existing:
+        weeks_map[week_id] = existing
+        return existing
+
+    last_err = ""
+    for attempt in range(1, 4):
+        try:
+            created = notebooklm_json(["notebooklm", "create", nb_title, "--json"])
+            nb_id2 = _extract_notebook_id(created)
+            if not nb_id2:
+                raise RuntimeError(f"Could not determine notebook id from create response: {created}")
+            weeks_map[week_id] = nb_id2
+            # Refresh cache so subsequent calls can reuse.
+            global _NOTEBOOK_TITLE_TO_ID
+            _NOTEBOOK_TITLE_TO_ID = None
+            return nb_id2
+        except Exception as e:
+            last_err = str(e)
+            time.sleep(2 * attempt)
+
+    raise RuntimeError(f"notebook_create_failed: {last_err}")
 
 
 def source_list_ids_and_urls(notebook_id: str) -> tuple[set[str], dict[str, str]]:
@@ -171,7 +236,11 @@ def wait_source_ready(notebook_id: str, source_id: str, timeout: int) -> tuple[b
         payload = {}
     err = ""
     if isinstance(payload, dict):
-        err = (payload.get("error") or payload.get("status") or "").strip()
+        v = payload.get("error") or payload.get("status") or ""
+        if isinstance(v, str):
+            err = v.strip()
+        elif v:
+            err = str(v)
     if not err:
         err = (p.stderr or p.stdout or "source wait failed").strip()
     return False, err
@@ -184,7 +253,7 @@ def add_source_url(notebook_id: str, url: str, ingest_method: str) -> str:
     elif ingest_method == "url":
         cmd += ["--type", "url"]
     payload = notebooklm_json(cmd)
-    sid = extract_id(payload, ("source_id", "id", "uuid"))
+    sid = _extract_source_id(payload)
     if not sid:
         raise RuntimeError(f"Could not determine source id from add response: {payload}")
     return sid
@@ -194,7 +263,7 @@ def add_source_file(notebook_id: str, path: Path, mime_type: str) -> str:
     payload = notebooklm_json(
         ["notebooklm", "source", "add", str(path), "-n", notebook_id, "--type", "file", "--mime-type", mime_type, "--json"]
     )
-    sid = extract_id(payload, ("source_id", "id", "uuid"))
+    sid = _extract_source_id(payload)
     if not sid:
         raise RuntimeError(f"Could not determine source id from file add response: {payload}")
     return sid
@@ -425,11 +494,14 @@ def main() -> int:
         title = str(w.get("title") or week_id)
         try:
             nb_id = ensure_week_notebook(week_id, title, week_notebooks, dry_run=args.dry_run)
+            # Persist mapping immediately (run is resumable even if ingestion hangs later).
+            save_json(week_notebooks_json, week_notebooks)
         except Exception as e:
             w["status"] = "failed"
             w["error"] = f"notebook_create_failed: {e}"
             report["weeks"][week_id] = {"status": "failed", "error": w["error"]}
             continue
+        print(f"[{week_id}] notebook_id={nb_id}", flush=True)
 
         week_entry: dict[str, Any] = {
             "notebook_id": nb_id,
@@ -446,24 +518,28 @@ def main() -> int:
             except Exception as e:
                 week_entry["warning"] = f"source_list_failed: {e}"
 
-        new_assets: list[dict] = []
-        for asset in (w.get("assets") or []):
-            if not isinstance(asset, dict):
-                continue
+        assets_all = [a for a in (w.get("assets") or []) if isinstance(a, dict)]
+        for i, asset in enumerate(assets_all):
+            url = (asset.get("url") or "").strip()
+            atype = asset.get("type") or ""
+            st0 = asset.get("ingest_status") or "pending"
+            print(f"[{week_id}] asset {i+1}/{len(assets_all)} type={atype} status={st0} url={url}", flush=True)
+
             if (asset.get("ingest_status") == "ready") and asset.get("source_id"):
-                new_assets.append(asset)
-                continue
-            updated = ingest_one_asset(
-                nb_id,
-                week_id,
-                asset,
-                cfg,
-                verify_file_sh,
-                dry_run=args.dry_run,
-                cached_url_to_id=cached_url_to_id,
-                cached_source_ids=cached_source_ids,
-            )
-            new_assets.append(updated)
+                updated = asset
+            else:
+                updated = ingest_one_asset(
+                    nb_id,
+                    week_id,
+                    asset,
+                    cfg,
+                    verify_file_sh,
+                    dry_run=args.dry_run,
+                    cached_url_to_id=cached_url_to_id,
+                    cached_source_ids=cached_source_ids,
+                )
+
+            assets_all[i] = updated
             week_entry["assets"].append(
                 {
                     "url": updated.get("url"),
@@ -475,9 +551,15 @@ def main() -> int:
                     "last_error": updated.get("last_error"),
                 }
             )
+            print(
+                f"[{week_id}] -> {updated.get('ingest_status')} attempts={updated.get('ingest_attempts')} source_id={updated.get('source_id')}",
+                flush=True,
+            )
 
-        w["assets"] = new_assets
-        w["last_attempt_at"] = now_iso()
+            # Persist per-asset progress so we can resume mid-week.
+            w["assets"] = assets_all
+            w["last_attempt_at"] = now_iso()
+            save_json(weeks_json, weeks_state)
 
         # Evidence gate: ready assets must appear in source list.
         evidence_ok = True
@@ -502,11 +584,13 @@ def main() -> int:
         blocked_count = sum(1 for s in statuses if s == "blocked")
 
         if not evidence_ok:
-            failed_count += 1
-
-        if failed_count > 0 or pending_count > 0:
             w["status"] = "failed"
-            w["error"] = w.get("error") or f"ingest_failed: ready={ready_count} blocked={blocked_count} failed={failed_count} pending={pending_count}"
+            w["error"] = w.get("error") or "evidence_gate_failed"
+            week_entry["status"] = "failed"
+            week_entry["error"] = w["error"]
+        elif pending_count > 0:
+            w["status"] = "failed"
+            w["error"] = w.get("error") or f"ingest_incomplete: ready={ready_count} blocked={blocked_count} failed={failed_count} pending={pending_count}"
             week_entry["status"] = "failed"
             week_entry["error"] = w["error"]
         elif ready_count == 0:
@@ -515,6 +599,7 @@ def main() -> int:
             week_entry["status"] = "failed"
             week_entry["error"] = w["error"]
         else:
+            # Partial ingestion is allowed: asset-level failures remain visible in weeks.json.
             w["status"] = "ingested"
             w.pop("error", None)
             week_entry["status"] = "ingested"
@@ -535,4 +620,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

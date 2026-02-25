@@ -49,7 +49,7 @@ jq -e \
   all(.weeks[]?.assets[]?; (if has("type") then (.type | IN($types[])) else true end)) and
   all(.weeks[]?.assets[]?; (if has("ingest_method") then (.ingest_method | IN($methods[])) else true end)) and
   all(.weeks[]?.assets[]?; (if has("ingest_status") then (.ingest_status | IN($statuses[])) else true end)) and
-  all(.weeks[]?.assets[]?; (if has("ingest_attempts") then (.ingest_attempts | type=="number" and .ingest_attempts>=0) else true end)) and
+  all(.weeks[]?.assets[]?; (if has("ingest_attempts") then (.ingest_attempts | (type=="number" and .>=0)) else true end)) and
   all(.weeks[]?.assets[]?; (if has("requires_login") then (.requires_login | type=="boolean") else true end)) and
   all(.weeks[]?.assets[]?; (if (.ingest_status?=="ready") then (has("source_id") and (.source_id|type=="string") and (.source_id|length>0)) else true end)) and
   all(.weeks[]?.assets[]?; (if (.ingest_status?=="blocked") then (has("blocked_reason") and (.blocked_reason|type=="string") and (.blocked_reason|length>0)) else true end)) and

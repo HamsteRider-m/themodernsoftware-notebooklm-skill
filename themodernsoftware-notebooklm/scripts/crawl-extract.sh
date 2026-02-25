@@ -9,6 +9,11 @@ fi
 BASE_URL="$1"
 OUT="$2"
 
+if ! command -v jq >/dev/null 2>&1; then
+  echo "ERROR: jq is required" >&2
+  exit 1
+fi
+
 agent-browser open "$BASE_URL"
 agent-browser wait --load networkidle
 
@@ -63,6 +68,6 @@ agent-browser eval --json '
 
   return weeks;
 })()
-' > "$OUT"
+' | jq 'if type=="array" then . elif (.data? and .data.result?) then .data.result else . end' > "$OUT"
 
 echo "Wrote: $OUT"
