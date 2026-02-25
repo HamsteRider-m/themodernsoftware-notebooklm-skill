@@ -1,0 +1,13 @@
+# Runtime outputs
+outputs/**/*.mp4
+outputs/**/video/*
+outputs/**/*.webm
+outputs/**/*.log
+
+# Local state and temp
+.tmp/
+.cache/
+
+# Python cache (if scripts are extended)
+__pycache__/
+*.pyc

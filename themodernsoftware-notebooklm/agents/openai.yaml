@@ -1,0 +1,6 @@
+interface:
+  display_name: "TheModernSoftware NotebookLM"
+  short_description: "抓取课程周资料并生成NotebookLM深度学习产物"
+  default_prompt: "Use $themodernsoftware-notebooklm to crawl TheModernSoftware weekly resources and produce bilingual lesson plans, lecture notes, and video overviews with NotebookLM."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TheModernSoftware Week State",
+  "type": "object",
+  "required": ["course_id", "weeks"],
+  "properties": {
+    "course_id": {"type": "string"},
+    "weeks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "week_id",
+          "title",
+          "source_urls",
+          "assets",
+          "status"
+        ],
+        "properties": {
+          "week_id": {"type": "string"},
+          "title": {"type": "string"},
+          "source_urls": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "url"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["syllabus", "ppt", "reference"]
+                },
+                "url": {"type": "string"},
+                "local_path": {"type": "string"},
+                "hash": {"type": "string"}
+              }
+            }
+          },
+          "notebook_id": {"type": "string"},
+          "source_ids": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "lesson_plan_path": {"type": "string"},
+          "lecture_notes_path": {"type": "string"},
+          "video_artifact_id": {"type": "string"},
+          "video_local_path": {"type": "string"},
+          "status": {
+            "type": "string",
+            "enum": [
+              "discovered",
+              "ingested",
+              "drafted",
+              "video_pending",
+              "completed",
+              "failed"
+            ]
+          },
+          "error": {"type": "string"},
+          "last_attempt_at": {"type": "string"}
+        }
+      }
+    }
+  }
+}

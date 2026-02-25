@@ -1,0 +1,8 @@
+course_id: themodernsoftware
+base_url: https://themodernsoftware.dev/
+mode: deep
+languages:
+  - zh-Hans
+  - en
+notebook_id: ""
+completion_gate: sources+lesson_plan+lecture_notes+video_done
